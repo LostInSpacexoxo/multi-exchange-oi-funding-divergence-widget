@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Perpetual crowding · Open interest and funding</title>
+    <style>
+      body {
+        margin: 0;
+        background: transparent;
+      }
+      main {
+        max-width: 860px;
+        margin: auto;
+      }
+      @media (min-width: 900px) {
+        main {
+          padding: 28px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main><div id="meter" data-symbol="BTC/USDT"></div></main>
+    <script>
+      const query = new URLSearchParams(location.search)
+      const script = document.createElement('script')
+      script.src = location.protocol === 'file:' ? 'http://127.0.0.1:4181/widget.js' : './widget.js'
+      script.onload = () =>
+        window.SieblyOiFundingWidget.mount('#meter', {
+          symbol: query.get('symbol') || undefined,
+          compact: ['true', '1', ''].includes(query.get('compact')),
+          theme: query.get('theme') === 'light' ? 'light' : 'dark',
+        })
+      script.onerror = () =>
+        (document.querySelector('#meter').textContent =
+          'Start the local widget server to load the feed.')
+      document.head.append(script)
+    </script>
+  </body>
+</html>
