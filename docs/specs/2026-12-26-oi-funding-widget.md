@@ -14,3 +14,9 @@ All ten adapters, divergence alerts, crowding summary, snapshot exports, guarded
 
 ## Test plan
 Cover math and edge cases, isolation, venue conversions, safe CSV and DOM output, embed routes, limits and ownership, and intercepted signed SDK requests offline. Run typecheck, build, lint, tests and clean package verification. Check the live test refuses to run without its gate. Leave production network tests unexecuted.
+
+## Implementation notes
+- Use a 15-second polling interval and shadow DOM. The loopback server coalesces same-symbol requests for ten seconds.
+- Submit single post-only limits sized down by venue increment. Bound requested USD by 100 per order, 250 per process and rolling 30 minutes, 500 per UTC day and five outstanding local reservations. Live submissions require explicit environment limits at or below these ceilings.
+- Provide a dry-run-first cancel-order command for confirmed owned IDs. Bind records to the exchange and a digest of the account identifier. Preserve uncertain reservations until manual reconciliation.
+- Exercise all public and spot fallback adapters, signed broker fields, inter-process limits, DOM controls and consumer-side type narrowing without live API access.
