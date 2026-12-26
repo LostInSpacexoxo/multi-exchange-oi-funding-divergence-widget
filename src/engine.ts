@@ -80,6 +80,7 @@ export function analyze(markets: readonly Market[]) {
     return {
       ...m,
       sharePct,
+      annualizedPct: r === null ? null : r * 109500,
       zScore,
       spread8h: r !== null && medianRate8h !== null ? r - medianRate8h : null,
       alerts,
@@ -125,6 +126,7 @@ export function csv(s: ReturnType<typeof analyze> & { symbol?: string }) {
     'fundingRate',
     'intervalHours',
     'rate8h',
+    'annualizedPct',
     'sharePct',
     'spread8h',
     'zScore',

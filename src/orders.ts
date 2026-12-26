@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Decimal } from 'decimal.js'
-import { normalize, validateExchanges, type Exchange } from './engine.js'
+import { fixtureMarket, normalize, validateExchanges, type Exchange } from './engine.js'
 import {
   cancel,
   credentials,
@@ -13,7 +13,6 @@ import {
   type Target,
   type Template,
 } from './routing.js'
-import { fixtureMarket } from './engine.js'
 
 export const notice =
   'Hyperliquid SDK attempts SIEBLY referral and applies a 0.1% builder fee when approved. A main wallet may automatically approve it.'
@@ -132,12 +131,18 @@ async function template(
     .div(tick)
     .toDecimalPlaces(0, side === 'sell' ? Decimal.ROUND_UP : Decimal.ROUND_DOWN)
     .mul(tick)
-  const quantity = new Decimal(notionalUsd).div(price).div(multiplier).div(step).floor().mul(step)
+  const sizingPrice = Decimal.max(price, rules.price)
+  const quantity = new Decimal(notionalUsd)
+    .div(sizingPrice)
+    .div(multiplier)
+    .div(step)
+    .floor()
+    .mul(step)
   if (
     price.lte(0) ||
     quantity.lte(0) ||
     !quantity.isFinite() ||
-    quantity.mul(price).mul(multiplier).gt(notionalUsd) ||
+    quantity.mul(sizingPrice).mul(multiplier).gt(notionalUsd) ||
     !quantity.equals(quantity.toNumber()) ||
     !price.equals(price.toNumber())
   )
@@ -152,7 +157,14 @@ async function template(
   }
 }
 
-export async function planOrder(input: OrderRequest) {
+export type OrderPlan = Template & {
+  symbol: string
+  notionalUsd: number
+  fixture: boolean
+  type: 'post-only'
+} & ({ dryRun: true; orderId?: never } | { dryRun: false; orderId: string })
+
+export async function planOrder(input: OrderRequest): Promise<OrderPlan> {
   const request = { ...input }
   const { exchange, side, notionalUsd, fixture } = request
   const symbol = normalize(request.symbol)
@@ -171,16 +183,16 @@ export async function planOrder(input: OrderRequest) {
     symbol,
     notionalUsd,
     fixture: !!fixture,
-    dryRun: !live,
     type: 'post-only' as const,
   }
-  if (!auth) return plan
+  if (!auth) return { ...plan, dryRun: true }
   return journal(async (records, save) => {
     const time = Date.now(),
       day = Math.floor(time / 86400000)
     const total = (matches: (r: Entry) => boolean) =>
       records.filter(matches).reduce((s, r) => s.plus(r.usd), new Decimal(notionalUsd))
-    if (total((r) => r.session === session).gt(caps.session)) throw Error('Session cap exceeded')
+    if (total((r) => r.session === session || time - r.time < 30 * 60 * 1000).gt(caps.session))
+      throw Error('Session cap exceeded')
     if (total((r) => Math.floor(r.time / 86400000) >= day).gt(caps.daily))
       throw Error('Daily cap exceeded')
     if (records.filter((r) => r.state !== 'cancelled').length >= caps.open)
@@ -204,7 +216,7 @@ export async function planOrder(input: OrderRequest) {
     entry.id = id
     entry.state = 'open'
     await save()
-    return { ...plan, orderId: id }
+    return { ...plan, dryRun: false as const, orderId: id }
   })
 }
 

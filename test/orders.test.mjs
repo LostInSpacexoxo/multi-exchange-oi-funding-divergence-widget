@@ -193,3 +193,18 @@ test('ambiguous submissions reserve capacity and corrupt journals fail closed', 
   await writeFile(journal, '[{}]')
   await assert.rejects(planOrder(request), /Invalid order journal/)
 })
+test('a concurrent process cannot place an order while another holds the journal', async () => {
+  const { mkdir } = await import('node:fs/promises')
+  const lock = join(process.env.HOME, '.siebly-oi', 'lock')
+  await mkdir(lock, { recursive: true })
+  await assert.rejects(planOrder(request), /locked/)
+})
+test('session window includes recent reservations from a previous CLI process', async () => {
+  bybit().post('/v5/order/create').reply(200, cases.bybit[0])
+  await planOrder(request)
+  const records = JSON.parse(await readFile(journal, 'utf8'))
+  records[0].session = 'previous'
+  await writeFile(journal, JSON.stringify(records))
+  process.env.OI_MAX_SESSION_USD = '60'
+  await assert.rejects(planOrder(request), /Session cap/)
+})
